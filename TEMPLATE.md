@@ -27,6 +27,7 @@
 - [ ] `<body data-tool="{{TOOL_CODE}}">`
 - [ ] header 內第一個元素是「← 返回工程計算中心」連結（沒有這個使用者點進來就出不去）
 - [ ] `.proj-section`（工程名稱/地點/承造廠商/文件編號/計算者/審核者/日期）——沒有這組欄位，PDF 就不會有封面頁
+- [ ] 工具內容如果不是一般有 id 的輸入欄位（例如用 JS 陣列存的作業清單、拖曳過的位置、動態產生的表格），要定義 `window.jrhProjectState = {get, set}`，否則「💾 儲存專案」只會存到工程名稱等 `pj-*` 欄位，使用者畫好或填好的內容不會跟著專案存起來。`get()` 回傳可 JSON 化的資料，`set(data)` 負責還原並重畫；範例見 `adm-and-Scurve/index.html`
 - [ ] 每個計算結果旁邊都要有 `details.proc`（計算過程，供第三方檢核）——這是這次新增的規定動作，不是可有可無
 - [ ] PDF 輸出按鈕一律是 `class="pro-btn no-print" onclick="openPro()"`，`openPro()` 內部包 `JRH.checkEmail(function(){ jrhPrint('...'); })`，不要跳過 email gate
 - [ ] 結尾的 `window.jrhDocMeta = {doc, codes, notes}`——填實際引用的規範跟使用限制，這會自動出現在列印封面後的「設計依據與一般事項」頁
