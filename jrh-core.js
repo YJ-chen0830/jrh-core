@@ -714,18 +714,48 @@ window.jrhPrint=function(docName){
   window.print();
 };
 
+/* 工具內容（jrhProjectState）的存取鍵與還原，供多專案切換與 ?proj= 共用。
+   放在全域，名稱加 jrh 前綴與底線避免跟工具頁撞名。 */
+function jrhToolStateKey_(){
+  var tool=(document.body&&document.body.dataset&&document.body.dataset.tool)||'x';
+  return '__tool_'+tool;
+}
+function jrhApplyToolState_(o){
+  var h=window.jrhProjectState;
+  if(!o||!h||typeof h.set!=='function')return;
+  var st=o[jrhToolStateKey_()];
+  if(st===undefined)return;
+  try{h.set(st);}catch(e){console.error('jrh-core: jrhProjectState.set() failed',e);}
+}
+
 /* ── 多專案切換 ──
    有 .proj-section 的工具自動注入專案下拉選單。
-   儲存於 jrh_projects（JSON），專案名稱取自「工程名稱」欄位。 */
+   儲存於 jrh_projects（JSON），專案名稱取自「工程名稱」欄位。
+   工具自己的內容（例如網狀圖畫的作業、拖過的節點）不在 pj-* 欄位裡，
+   原本按「儲存專案」只會存到工程名稱，畫好的東西全部沒存。工具頁若有
+   這類內容，在頁面上定義：
+     window.jrhProjectState = { get:function(){ return {...可 JSON 化的資料}; },
+                                set:function(data){ ...還原... } };
+   儲存時存進 jrh_projects[專案]['__tool_'+data-tool]，切換專案或 ?proj=
+   開啟時呼叫 set() 還原。沒有定義的工具行為完全不變。 */
 (function(){
   var LIST='jrh_projects';
   function getAll(){try{return JSON.parse(localStorage.getItem(LIST))||{};}catch(e){return{};}}
   function setAll(o){localStorage.setItem(LIST,JSON.stringify(o));}
   function fields(){return document.querySelectorAll('input[id^="pj-"],select[id^="pj-"],textarea[id^="pj-"]');}
-  function snapshot(){var o={};fields().forEach(function(el){o[el.id]=el.value;});return o;}
-  function apply(o){fields().forEach(function(el){
-    if(o[el.id]!==undefined){el.value=o[el.id];localStorage.setItem('jrh_proj_'+el.id,el.value);}
-  });}
+  function hook(){var h=window.jrhProjectState;return(h&&typeof h.get==='function'&&typeof h.set==='function')?h:null;}
+  function snapshot(){
+    var o={};fields().forEach(function(el){o[el.id]=el.value;});
+    var h=hook();
+    if(h){try{var st=h.get();if(st!==undefined)o[jrhToolStateKey_()]=st;}catch(e){console.error('jrh-core: jrhProjectState.get() failed',e);}}
+    return o;
+  }
+  function apply(o){
+    fields().forEach(function(el){
+      if(o[el.id]!==undefined){el.value=o[el.id];try{localStorage.setItem('jrh_proj_'+el.id,el.value);}catch(e){}}
+    });
+    jrhApplyToolState_(o);
+  }
   function init(){
     if(document.getElementById('jrh-proj-sel'))return;
     if(!fields().length)return;
@@ -785,7 +815,18 @@ window.jrhPrint=function(docName){
       // happens to collide with an unrelated existing project, silently
       // clobbering it.
       if(all[name]&&sel.value!==name&&!confirm('已經有一個名稱相同的專案「'+name+'」，儲存會覆蓋它原本的內容，確定要繼續嗎？'))return;
-      all[name]=snapshot();setAll(all);
+      // 合併而不是整筆取代：同一個專案名稱也會在其他工具頁儲存，各工具
+      // 的內容放在各自的 __tool_* 欄位，整筆取代會把別的工具存的內容洗掉。
+      var merged={},prev=all[name]||{},snap=snapshot();
+      Object.keys(prev).forEach(function(k){merged[k]=prev[k];});
+      Object.keys(snap).forEach(function(k){merged[k]=snap[k];});
+      all[name]=merged;
+      try{setAll(all);}
+      catch(e){
+        console.error('jrh-core: saving project failed',e);
+        alert('儲存失敗：瀏覽器的儲存空間可能已滿或處於無痕模式，這次的內容沒有存進專案。');
+        return;
+      }
       refresh(name);
       var btn=this,t=btn.textContent;btn.textContent='✔ 已儲存';
       setTimeout(function(){btn.textContent=t;},1200);
@@ -1114,9 +1155,11 @@ window.jrhPrint=function(docName){
     var proj=all[name];
     if(!proj)return;
     Object.keys(proj).forEach(function(id){
+      if(id.indexOf('__tool_')===0)return;
       var el=document.getElementById(id);
-      if(el){el.value=proj[id];localStorage.setItem('jrh_proj_'+id,proj[id]);}
+      if(el){el.value=proj[id];try{localStorage.setItem('jrh_proj_'+id,proj[id]);}catch(e){}}
     });
+    jrhApplyToolState_(proj);
     var sel=document.getElementById('jrh-proj-sel');
     if(sel)sel.value=name;
   }
